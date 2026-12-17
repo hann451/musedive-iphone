@@ -14,8 +14,10 @@ on:
         description: "Pinned macOS runner image (must have Xcode with an iOS 27+ SDK installed)"
         required: false
         type: choice
-        default: macos-26
+        default: xcode-27
         options:
+          - xcode-27
+          - xcode-27-xlarge
           - macos-26
           - macos-26-xlarge
           - macos-15
@@ -30,7 +32,7 @@ concurrency:
 jobs:
   build-ipa:
     name: Build unsigned IPA (${{ inputs.slim && 'slim' || 'full' }})
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,7 +94,7 @@ jobs:
           if [ -z "$selected_dev" ]; then
             echo "Default xcode-select: $(xcode-select -p 2>/dev/null || echo unavailable)"
             xcodebuild -showsdks || true
-            echo "::error::No installed Xcode on runner '${{ inputs.runner || 'macos-26' }}' provides an iOS 27+ SDK (required by IPHONEOS_DEPLOYMENT_TARGET=27.0). Checked: ${candidates[*]}" >&2
+            echo "::error::No installed Xcode on runner '${{ inputs.runner || 'xcode-27' }}' provides an iOS 27+ SDK (required by IPHONEOS_DEPLOYMENT_TARGET=27.0). Checked: ${candidates[*]}" >&2
             exit 1
           fi
 
