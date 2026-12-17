@@ -1,0 +1,169 @@
+name: Build unsigned IPA
+
+# Manual build of an unsigned iOS .ipa for sideloading from Windows or Linux (e.g. Sideloadly / AltStore).
+# No Apple signing credentials or secrets are used.
+on:
+  workflow_dispatch:
+    inputs:
+      slim:
+        description: "Remove WidgetExtension (AdvPilotWidgets.appex) to save an App ID slot on free Apple IDs"
+        required: false
+        type: boolean
+        default: true
+      runner:
+        description: "Pinned macOS runner image (must have Xcode with an iOS 27+ SDK installed)"
+        required: false
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-26-xlarge
+          - macos-15
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.slim && 'slim' || 'full' }}
+  cancel-in-progress: true
+
+jobs:
+  build-ipa:
+    name: Build unsigned IPA (${{ inputs.slim && 'slim' || 'full' }})
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check project structure and catalogs
+        run: python3 Scripts/check-project.py
+
+      - name: Fetch MusePixel avatar source
+        run: bash Scripts/fetch-muse-pixel.sh
+
+      - name: Select Xcode with iOS 27+ SDK
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          candidates=(/Applications/Xcode*.app)
+          echo "Discovered Xcode bundles:"
+          if [ ${#candidates[@]} -eq 0 ]; then
+            echo "  (none under /Applications/Xcode*.app)"
+            echo "::error::No Xcode installation found under /Applications/Xcode*.app; cannot build for IPHONEOS_DEPLOYMENT_TARGET=27.0." >&2
+            exit 1
+          fi
+
+          selected_dev=""
+          selected_ver=""
+          selected_is_beta=1
+
+          for app in "${candidates[@]}"; do
+            dev="$app/Contents/Developer"
+            [ -d "$dev" ] || continue
+            sdks="$(DEVELOPER_DIR="$dev" xcodebuild -showsdks 2>/dev/null || true)"
+            ios_sdk="$(printf '%s\n' "$sdks" | sed -n 's/.*-sdk iphoneos\([0-9][0-9.]*\).*/\1/p' | head -n 1)"
+            echo "  - $app -> iphoneos=${ios_sdk:-none}"
+            [ -n "$ios_sdk" ] || continue
+
+            major="${ios_sdk%%.*}"
+            if [ "$major" -ge 27 ] 2>/dev/null; then
+              case "$(basename "$app" | tr '[:upper:]' '[:lower:]')" in
+                *beta*|*rc*) is_beta=1 ;;
+                *) is_beta=0 ;;
+              esac
+              if [ -z "$selected_ver" ] || python3 -c '
+          import sys
+          cur_v = tuple(int(p) for p in sys.argv[1].split("."))
+          new_v = tuple(int(p) for p in sys.argv[2].split("."))
+          cur_b = int(sys.argv[3])
+          new_b = int(sys.argv[4])
+          better = (new_v > cur_v) or (new_v == cur_v and new_b < cur_b)
+          sys.exit(0 if better else 1)
+          ' "$selected_ver" "$ios_sdk" "$selected_is_beta" "$is_beta"; then
+                selected_ver="$ios_sdk"
+                selected_dev="$dev"
+                selected_is_beta="$is_beta"
+              fi
+            fi
+          done
+
+          if [ -z "$selected_dev" ]; then
+            echo "Default xcode-select: $(xcode-select -p 2>/dev/null || echo unavailable)"
+            xcodebuild -showsdks || true
+            echo "::error::No installed Xcode on runner '${{ inputs.runner || 'macos-26' }}' provides an iOS 27+ SDK (required by IPHONEOS_DEPLOYMENT_TARGET=27.0). Checked: ${candidates[*]}" >&2
+            exit 1
+          fi
+
+          echo "Selecting Xcode developer directory: $selected_dev (iphoneos$selected_ver)"
+          sudo xcode-select -s "$selected_dev"
+          xcode-select -p
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Build unsigned Release app
+        run: |
+          xcodebuild \
+            -project AdvPilot.xcodeproj \
+            -scheme AdvPilot \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ipa \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            build
+
+      - name: Package unsigned IPA
+        id: package
+        env:
+          SLIM: ${{ inputs.slim }}
+        run: |
+          set -euo pipefail
+          app_src="build/ipa/Build/Products/Release-iphoneos/AdvPilot.app"
+          test -d "$app_src" || { echo "Missing built app at $app_src" >&2; exit 1; }
+
+          rm -rf dist
+          mkdir -p dist/Payload
+          cp -R "$app_src" dist/Payload/AdvPilot.app
+          rm -rf dist/Payload/AdvPilot.app/_CodeSignature
+
+          if [ "$SLIM" = "true" ]; then
+            rm -rf dist/Payload/AdvPilot.app/PlugIns/AdvPilotWidgets.appex
+            if [ -e dist/Payload/AdvPilot.app/PlugIns/AdvPilotWidgets.appex ]; then
+              echo "Failed to remove AdvPilotWidgets.appex" >&2
+              exit 1
+            fi
+            ipa_name="MuseDive-unsigned-slim.ipa"
+            artifact_name="musedive-unsigned-ipa-slim"
+          else
+            ipa_name="MuseDive-unsigned-full.ipa"
+            artifact_name="musedive-unsigned-ipa-full"
+          fi
+
+          # Keyboard extension is required for Japanese text input and must always be embedded.
+          if [ ! -d dist/Payload/AdvPilot.app/PlugIns/AgentFlickKeyboard.appex ]; then
+            echo "AgentFlickKeyboard.appex is missing from PlugIns" >&2
+            exit 1
+          fi
+
+          echo "Embedded PlugIns:"
+          ls -la dist/Payload/AdvPilot.app/PlugIns
+
+          rm -f "$ipa_name"
+          (cd dist && zip -qry "../$ipa_name" Payload)
+          unzip -tq "$ipa_name"
+          ls -lh "$ipa_name"
+
+          echo "ipa_name=$ipa_name" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=$artifact_name" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.package.outputs.artifact_name }}
+          path: ${{ steps.package.outputs.ipa_name }}
+          if-no-files-found: error
+          retention-days: 14

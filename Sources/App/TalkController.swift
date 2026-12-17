@@ -65,6 +65,20 @@ final class TalkController: ObservableObject {
         }
     }
 
+    /// Waits while a text turn prepares and connects to Muse, until sending begins or the turn ends.
+    func untilSending(seconds: Double) async {
+        let end = Date().addingTimeInterval(seconds)
+        while task != nil, state == .preparing {
+            guard !Task.isCancelled else { cancel(); return }
+            guard Date() < end else {
+                fail(String(localized: "Preparing is taking long. Open \(AppName.display) to check."))
+                cancel()
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     /// The floating agent keeps the microphone open between turns: over another app it could not open it again.
     func keepMicOpen() -> Bool { recorder.keepOpen() }
     func closeMic() {
@@ -98,6 +112,30 @@ final class TalkController: ObservableObject {
             state = .idle
             level = 0
             finishActivity(signal: session.workSignal, failure: failure, stopped: stopped)
+        }
+    }
+
+    func sendText(_ message: String, shortcut: TalkRoute? = nil) {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if task != nil { cancel(); return }
+        state = .preparing
+        heard = trimmed
+        reply = ""
+        status = shortcut == .control || session.screen.isSharing ? String(localized: "Preparing") : String(localized: "Press “\(SystemPath.shareEntireScreen())”")
+        failure = nil
+        task = Task { [weak self] in
+            guard let self else { return }
+            let resultIDBefore = session.workSignal.resultID
+            let noReply = await textTurn(message: trimmed, shortcut: shortcut)
+            let stopped = Task.isCancelled && failure == nil
+            if stopped { status = String(localized: "Conversation stopped") }
+            task = nil
+            state = .idle
+            level = 0
+            let workNotified = session.workSignal.resultID != nil && session.workSignal.resultID != resultIDBefore
+            finishTextActivity(signal: session.workSignal, failure: failure, stopped: stopped,
+                               noReply: noReply, workNotified: workNotified)
         }
     }
 
@@ -161,33 +199,7 @@ final class TalkController: ObservableObject {
             return
         }
         guard !Task.isCancelled else { return }
-        guard session.muse.paired else {
-            fail(String(localized: "Muse is not connected yet. Set it up in Details › Connect Muse."))
-            return
-        }
-        automaticStartup = shortcut == .foreground && !session.screen.isSharing
-            && !session.busy
-        if !preparedHere {
-            preparingSession = !session.busy
-            if preparingSession {
-                if shortcut == .control { session.resumeForShortcut() }
-                else { session.prepareAndWait(shareFirst: true) }
-            }
-            // 210 s: the longest preparation (the board 15 s, the sharing sheet 90 s, back in the app 60 s, the pointer adjustment).
-            let completed = await until(210, { self.preparedHere || !self.session.busy })
-            if !completed, preparingSession, !Task.isCancelled { session.stop() }
-            preparingSession = false
-            guard !Task.isCancelled else { return }
-            guard preparedHere else {
-                fail(String(localized: "Could not prepare: \(session.note)"), inApp: String(localized: "Could not prepare (the reason is below)"))
-                return
-            }
-        }
-        if !session.muse.connected {
-            session.muse.connect()
-            guard await awaitMuse() else { return }
-        }
-        automaticStartup = false
+        guard await prepareSessionAndMuse(shortcut: shortcut) else { return }
         let foreground = UIApplication.shared.applicationState == .active
         guard !Task.isCancelled, preparedHere,
               TalkRoute.canRecord(shortcut: fromShortcut, foreground: foreground, live: activity.active,
@@ -245,6 +257,75 @@ final class TalkController: ObservableObject {
             status = String(localized: "No reply from Muse (the work may still be going on)")
         case .failed(let why):
             fail(why)
+        }
+    }
+
+    private func prepareSessionAndMuse(shortcut: TalkRoute?) async -> Bool {
+        guard session.muse.paired else {
+            fail(String(localized: "Muse is not connected yet. Set it up in Details › Connect Muse."))
+            return false
+        }
+        automaticStartup = shortcut == .foreground && !session.screen.isSharing
+            && !session.busy
+        if !preparedHere {
+            preparingSession = !session.busy
+            if preparingSession {
+                if shortcut == .control { session.resumeForShortcut() }
+                else { session.prepareAndWait(shareFirst: true) }
+            }
+            // 210 s: the longest preparation (the board 15 s, the sharing sheet 90 s, back in the app 60 s, the pointer adjustment).
+            let completed = await until(210, { self.preparedHere || !self.session.busy })
+            if !completed, preparingSession, !Task.isCancelled { session.stop() }
+            preparingSession = false
+            guard !Task.isCancelled else { return false }
+            guard preparedHere else {
+                fail(String(localized: "Could not prepare: \(session.note)"), inApp: String(localized: "Could not prepare (the reason is below)"))
+                return false
+            }
+        }
+        if !session.muse.connected {
+            session.muse.connect()
+            guard await awaitMuse() else { return false }
+        }
+        automaticStartup = false
+        return !Task.isCancelled
+    }
+
+    private func textTurn(message: String, shortcut: TalkRoute?) async -> Bool {
+        let fromShortcut = shortcut != nil
+        defer { automaticStartup = false }
+        if shortcut == .foreground {
+            guard await until(5, { UIApplication.shared.applicationState == .active }), !Task.isCancelled else { return false }
+            await FinishNotifier.shared.askIfNeeded()
+        }
+        guard !Task.isCancelled else { return false }
+        // Live Activity is optional for text turns (slim builds omit WidgetExtension).
+        if activity.begin() { activity.show(.preparing) }
+        guard await prepareSessionAndMuse(shortcut: shortcut) else { return false }
+        guard preparedHere, session.muse.connected else {
+            fail(String(localized: "Preparation ran out. Press again."))
+            return false
+        }
+        change(.sending)
+        let outcome = await session.muse.textTurn(
+            message: message,
+            onReply: { [weak self] text in
+                guard let self, self.task?.isCancelled == false else { return }
+                self.session.workSignal.replied(text)
+                self.change(.answering)
+                self.reply = self.reply.isEmpty ? text : self.reply + "\n" + text
+            })
+        if fromShortcut { IntentTrace.note("chat response=\(!reply.isEmpty)") }
+        switch outcome {
+        case .replied:
+            status = String(localized: "Muse answered")
+            return false
+        case .noReply:
+            status = String(localized: "No reply from Muse (the work may still be going on)")
+            return true
+        case .failed(let why):
+            fail(why)
+            return false
         }
     }
 

@@ -96,6 +96,8 @@ final class WorkSignal {
 
     /// A job is under way (or about to be read out as finished): a result shown earlier in the turn is out of date.
     var working: Bool { overlay == .working }
+    /// True while a finished job's banner is already scheduled via the monitor task.
+    var finishingWork: Bool { pendingResult != nil }
 
     func replied(_ text: String) {
         cue.replied(at: now, text: text)

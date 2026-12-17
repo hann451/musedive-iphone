@@ -90,6 +90,37 @@ struct MusePairingRecord: Codable, Equatable, Sendable {
     }
 }
 
+enum MusePairingValidationError: Error, Equatable {
+    case invalidJSON
+    case missingFields([String])
+    case invalidHost
+}
+
+extension MusePairingRecord {
+    /// Validates JSON structure, required non-empty credentials, and allowed server hosts.
+    static func parseValidated(_ jsonText: String) -> Result<MusePairingRecord, MusePairingValidationError> {
+        let trimmed = jsonText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let data = trimmed.data(using: .utf8),
+              let raw = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return .failure(.invalidJSON)
+        }
+        let required = ["node_id", "access_token", "refresh_token"]
+        let missing = required.filter { ((raw[$0] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if !missing.isEmpty {
+            return .failure(.missingFields(missing))
+        }
+        guard let parsed = try? JSONDecoder().decode(MusePairingRecord.self, from: data) else {
+            return .failure(.invalidJSON)
+        }
+        guard MuseServerHosts.apiAllowed(parsed.api_url),
+              MuseServerHosts.apiAllowed(parsed.api_url_v2),
+              MuseServerHosts.noiseAllowed(parsed.noise_host) else {
+            return .failure(.invalidHost)
+        }
+        return .success(parsed)
+    }
+}
+
 struct MuseVM: Equatable, Sendable {
     let vmId: String
     let vmName: String

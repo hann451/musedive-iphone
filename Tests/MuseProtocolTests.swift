@@ -120,6 +120,21 @@ do {
     expectEqual(sel3?.vm.vmName, "Primary", "missing preferred falls back to default")
 }
 
+// 3b. Pairing JSON validation
+do {
+    let valid = #"{"node_id":"gadget-123456","access_token":"tok","refresh_token":"ref","api_url_v2":"https://api.muse.ai","noise_host":"hatch.metaaivm.com"}"#
+    if case .success(let rec) = MusePairingRecord.parseValidated(valid) {
+        expectEqual(rec.node_id, "gadget-123456", "valid pairing JSON")
+    } else {
+        expect(false, "expected valid pairing JSON to pass")
+    }
+    expectEqual(MusePairingRecord.parseValidated("not json"), .failure(.invalidJSON), "invalid JSON rejected")
+    expectEqual(MusePairingRecord.parseValidated(#"{"node_id":"gadget-1"}"#),
+                .failure(.missingFields(["access_token", "refresh_token"])), "missing fields reported")
+    expectEqual(MusePairingRecord.parseValidated(#"{"node_id":"g","access_token":"a","refresh_token":"r","api_url_v2":"https://evil.example"}"#),
+                .failure(.invalidHost), "disallowed host rejected")
+}
+
 // 4. Noise XX handshake + Transport + Control Framing round-trip
 do {
     let initiator = MuseNoiseXXInitiator()

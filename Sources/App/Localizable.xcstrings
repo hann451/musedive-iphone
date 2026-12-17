@@ -421,6 +421,16 @@
         }
       }
     },
+    "Cannot send your message": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メッセージを送れませんでした"
+          }
+        }
+      }
+    },
     "Cannot send your voice": {
       "localizations": {
         "ja": {
@@ -447,6 +457,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "画面の共有を始められません: %@"
+          }
+        }
+      }
+    },
+    "Chat": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チャット"
+          }
+        }
+      }
+    },
+    "Chat with Muse": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muse にチャットする"
           }
         }
       }
@@ -527,6 +557,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "画面の確認"
+          }
+        }
+      }
+    },
+    "Choose muse-pairing.json…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "muse-pairing.json を選ぶ…"
           }
         }
       }
@@ -861,6 +901,16 @@
         }
       }
     },
+    "Could not read the selected file": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選んだファイルを読み込めませんでした"
+          }
+        }
+      }
+    },
     "Could not save to the keychain": {
       "localizations": {
         "ja": {
@@ -1107,6 +1157,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "取り込む"
+          }
+        }
+      }
+    },
+    "Import muse-pairing.json from Files, paste its JSON below, or send it from a Mac with Scripts/device.sh muse-stage.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「ファイル」から muse-pairing.json を選ぶか、下に JSON を貼り付けて取り込めます（Mac の Scripts/device.sh muse-stage も使えます）。"
           }
         }
       }
@@ -1471,12 +1531,32 @@
         }
       }
     },
+    "Message": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メッセージ"
+          }
+        }
+      }
+    },
     "Microphone, notifications and Live Activities": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "マイク・知らせ・ライブアクティビティ"
+          }
+        }
+      }
+    },
+    "Missing required fields: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "必要な項目がありません: %@"
           }
         }
       }
@@ -1577,6 +1657,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "話しかけた声を受け取り、この iPhone で何をするかを決める相手です。"
+          }
+        }
+      }
+    },
+    "Muse is busy right now. Try again in a moment.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muse は今対応中です。少し待ってからもう一度送ってください。"
           }
         }
       }
@@ -2331,6 +2421,16 @@
         }
       }
     },
+    "Replace the link details": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連携情報を入れ替える"
+          }
+        }
+      }
+    },
     "Right now": {
       "localizations": {
         "ja": {
@@ -2477,6 +2577,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "送信中"
+          }
+        }
+      }
+    },
+    "Sends a text instruction to Muse right on the screen you are looking at. If screen sharing is off, MuseDive prepares first.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今見ている画面のまま、文字で Muse に指示を送ります。画面共有が止まっているときは先に準備します。"
           }
         }
       }
@@ -3101,6 +3211,16 @@
         }
       }
     },
+    "The pairing JSON points to an unsupported server": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対応していない接続先が指定されています"
+          }
+        }
+      }
+    },
     "The pairing was removed": {
       "localizations": {
         "ja": {
@@ -3207,6 +3327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ から別の画面に移ったので、クリックテストをやめました"
+          }
+        }
+      }
+    },
+    "The selected file is too large to be muse-pairing.json": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選んだファイルが大きすぎます（muse-pairing.json ではありません）"
           }
         }
       }
@@ -3647,6 +3777,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "見えるもの・送るもの"
+          }
+        }
+      }
+    },
+    "What would you like Muse to do?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muse に何を頼みますか？"
           }
         }
       }

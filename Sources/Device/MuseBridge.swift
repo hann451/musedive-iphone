@@ -67,17 +67,43 @@ final class MuseBridge: ObservableObject {
 
     init() {
         loadFromKeychain()
-        importStagedPairingIfPresent()
+        if let error = importStagedPairingIfPresent() {
+            status = error
+        }
     }
 
     // MARK: - Pairing persistence
 
+    private static let maxPairingFileBytes = 64 * 1024
+
+    static var stagedPairingURL: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("muse-pairing.json")
+    }
+
+    private struct PairingImportError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    private func validatePairingJSON(_ jsonText: String) -> Result<MusePairingRecord, PairingImportError> {
+        switch MusePairingRecord.parseValidated(jsonText) {
+        case .success(let parsed):
+            return .success(parsed)
+        case .failure(.invalidJSON):
+            return .failure(PairingImportError(message: String(localized: "The pairing JSON is not in the right format")))
+        case .failure(.missingFields(let fields)):
+            return .failure(PairingImportError(message: String(localized: "Missing required fields: \(fields.joined(separator: ", "))")))
+        case .failure(.invalidHost):
+            return .failure(PairingImportError(message: String(localized: "The pairing JSON points to an unsupported server")))
+        }
+    }
+
     func importPairingJSON(_ jsonText: String) -> String? {
-        let trimmed = jsonText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let data = trimmed.data(using: .utf8),
-              let parsed = try? JSONDecoder().decode(MusePairingRecord.self, from: data),
-              !parsed.node_id.isEmpty, !parsed.access_token.isEmpty, !parsed.refresh_token.isEmpty else {
-            return String(localized: "The pairing JSON is not in the right format")
+        let parsed: MusePairingRecord
+        switch validatePairingJSON(jsonText) {
+        case .success(let record): parsed = record
+        case .failure(let error): return error.message
         }
         guard saveToKeychain(parsed) else {
             return String(localized: "Could not save to the keychain")
@@ -88,6 +114,22 @@ final class MuseBridge: ObservableObject {
         nodeId = parsed.node_id
         status = String(localized: "Paired (not connected)")
         return nil
+    }
+
+    /// Reads a user-selected `muse-pairing.json` file (from `.fileImporter`), validates it, and imports it
+    /// directly into Keychain without staging plaintext in `Library/Caches/`.
+    func importPairingFile(at url: URL) -> String? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > Self.maxPairingFileBytes {
+            return String(localized: "The selected file is too large to be muse-pairing.json")
+        }
+        guard let data = try? Data(contentsOf: url),
+              data.count <= Self.maxPairingFileBytes,
+              let text = String(data: data, encoding: .utf8) else {
+            return String(localized: "Could not read the selected file")
+        }
+        return importPairingJSON(text)
     }
 
     func forget() {
@@ -133,15 +175,22 @@ final class MuseBridge: ObservableObject {
         return SecItemAdd(attrs as CFDictionary, nil) == errSecSuccess
     }
 
-    /// Imports a pairing file staged into `Library/Caches/muse-pairing.json` (e.g. via USB dev copy)
+    /// Imports a pairing file staged into `Library/Caches/muse-pairing.json` (e.g. via USB dev copy `Scripts/device.sh muse-stage`)
     /// into Keychain and deletes the plaintext file immediately.
-    private func importStagedPairingIfPresent() {
-        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
-        let file = caches.appendingPathComponent("muse-pairing.json")
-        guard FileManager.default.fileExists(atPath: file.path) else { return }
+    @discardableResult
+    private func importStagedPairingIfPresent() -> String? {
+        guard let file = Self.stagedPairingURL,
+              FileManager.default.fileExists(atPath: file.path) else { return nil }
         defer { try? FileManager.default.removeItem(at: file) }
-        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return }
-        _ = importPairingJSON(text)
+        if let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > Self.maxPairingFileBytes {
+            return String(localized: "The selected file is too large to be muse-pairing.json")
+        }
+        guard let data = try? Data(contentsOf: file),
+              data.count <= Self.maxPairingFileBytes,
+              let text = String(data: data, encoding: .utf8) else {
+            return String(localized: "Could not read the selected file")
+        }
+        return importPairingJSON(text)
     }
 
     // MARK: - Connection lifecycle

@@ -14,6 +14,11 @@ enum TalkRoute {
         guard canControl else { return .foreground }
         return activityActive ? .control : .unavailable
     }
+
+    /// Text turns do not record audio, so Live Activities are optional (e.g. slim builds without WidgetExtension).
+    static func startText(canControl: Bool) -> Self {
+        canControl ? .control : .foreground
+    }
 }
 
 extension TalkPhase {

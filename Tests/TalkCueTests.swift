@@ -46,6 +46,8 @@ for enabled in [true, false] {
         }
     }
 }
+expectEqual(TalkRoute.startText(canControl: true), .control)
+expectEqual(TalkRoute.startText(canControl: false), .foreground)
 expectEqual(TalkPhase.listening.meter(0.0), 0)
 expectEqual(TalkPhase.listening.meter(1.2), 4)
 expectEqual(TalkPhase.thinking.meter(0.9), 0)

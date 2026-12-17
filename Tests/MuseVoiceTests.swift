@@ -32,6 +32,16 @@ expectEqual(Int16(bitPattern: le16(wav, 44 + 8)), -32768)
 expect(MuseVoiceNote.body(nodeId: "a\"b\\c", pcm16k: []).count > 0, "a node id with quotes still makes valid JSON")
 expect((try? JSONSerialization.jsonObject(with: MuseVoiceNote.body(nodeId: "a\"b\\c", pcm16k: []))) != nil)
 
+// MARK: The text note's request body
+
+let textBody = MuseTextNote.body(nodeId: "gadget-000000", message: "バッテリー画面を開いて")
+let textJSON = try! JSONSerialization.jsonObject(with: textBody) as! [String: Any]
+expectEqual(textJSON["node_id"] as? String, "gadget-000000", "text turn names the gadget")
+expectEqual(textJSON["message"] as? String, "バッテリー画面を開いて", "text turn carries the typed instruction")
+expectEqual(textJSON["output_modality"] as? String, "text")
+expectEqual(textJSON["device"] as? String, "mcu-wearable")
+expect(textJSON["items"] == nil, "text turn attaches no audio file")
+
 // MARK: The acknowledgement of the note
 
 expectEqual(MuseChatAck.parse(Data(#"{"result":{"message_id":"m1","reply_to_message_id":"p0"}}"#.utf8)), MuseChatAck(noteId: "m1", parentId: "p0"))

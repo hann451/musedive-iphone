@@ -17,8 +17,17 @@ final class TalkActivity {
     private var lastChange = Date.distantPast
     var onLoss: (() -> Void)?
 
-    var enabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
-    var active: Bool { activity?.activityState == .active }
+    static let widgetExtensionName = "AdvPilotWidgets.appex"
+
+    /// Explicit check for the embedded widget extension: slim builds strip `AdvPilotWidgets.appex` from `PlugIns/`,
+    /// so without it we disable Live Activities and let results fall back to local notifications.
+    static var hasWidgetExtension: Bool {
+        guard let plugInsURL = Bundle.main.builtInPlugInsURL else { return false }
+        return FileManager.default.fileExists(atPath: plugInsURL.appendingPathComponent(widgetExtensionName).path)
+    }
+
+    var enabled: Bool { Self.hasWidgetExtension && ActivityAuthorizationInfo().areActivitiesEnabled }
+    var active: Bool { Self.hasWidgetExtension && activity?.activityState == .active }
 
     func begin() -> Bool {
         restore?.cancel()

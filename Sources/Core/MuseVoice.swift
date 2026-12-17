@@ -32,6 +32,20 @@ enum MuseVoiceNote {
     }
 }
 
+/// A typed turn with Muse over `/chat/stream`: text goes in `message` with no audio attachment.
+enum MuseTextNote {
+    /// The `/chat/stream` body for a text instruction. `mcu-wearable` asks for the short plain replies gadgets get.
+    static func body(nodeId: String, message: String) -> Data {
+        let object: [String: Any] = [
+            "node_id": nodeId,
+            "message": message,
+            "output_modality": "text",
+            "device": "mcu-wearable",
+        ]
+        return (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
+    }
+}
+
 /// Muse's answer to the note: the note's own message id, and the message it continues.
 struct MuseChatAck: Equatable, Sendable {
     let noteId: String

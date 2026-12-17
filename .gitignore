@@ -9,4 +9,7 @@ Config/local.env
 Config/AdvPilot.local.xcconfig
 Config/muse-pairing.json
 Config/muse-sdk-token
+muse-pairing.json
+sdk-token.txt
+__pycache__/
 ThirdParty/MusePixel/muse_pixel.c

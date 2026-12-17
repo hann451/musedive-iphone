@@ -11,6 +11,26 @@
         }
       }
     },
+    "Chat with ${applicationName}": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName}にチャットする"
+          }
+        }
+      }
+    },
+    "Message ${applicationName}": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName}にメッセージを送る"
+          }
+        }
+      }
+    },
     "Talk to ${applicationName}": {
       "localizations": {
         "ja": {

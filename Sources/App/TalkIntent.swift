@@ -67,6 +67,10 @@ struct PilotShortcuts: AppShortcutsProvider {
                     phrases: ["Talk to \(.applicationName)", "Ask \(.applicationName)"],
                     shortTitle: "Talk",
                     systemImageName: "mic.fill")
+        AppShortcut(intent: ChatWithPilotIntent(),
+                    phrases: ["Chat with \(.applicationName)", "Message \(.applicationName)"],
+                    shortTitle: "Chat",
+                    systemImageName: "bubble.left.fill")
     }
 }
 #endif

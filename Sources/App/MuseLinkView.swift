@@ -1,5 +1,6 @@
 #if !LAB_PAD
 import SwiftUI
+import UniformTypeIdentifiers
 
 extension MuseBridge {
     var summaryText: LocalizedStringKey {
@@ -14,6 +15,7 @@ struct MuseLinkView: View {
     let busy: Bool
     @State private var pairingJSON = ""
     @State private var problem: String?
+    @State private var importingFile = false
     @State private var confirmCall = false
     @State private var confirmForget = false
 
@@ -35,7 +37,7 @@ struct MuseLinkView: View {
                         Button { muse.connect() } label: { ActionRow("Check the connection") }
                         Group {
                             Button("Unlink…", role: .destructive) { confirmForget = true }
-                            DisclosureGroup("Paste the link details again") { editor }
+                            DisclosureGroup("Replace the link details") { editor }
                         }.disabled(busy || muse.probingCall)
                     } else { editor.disabled(busy) }
                 } header: {
@@ -67,11 +69,22 @@ struct MuseLinkView: View {
             Button("Unlink", role: .destructive) { muse.forget() }
             Button("Not now", role: .cancel) {}
         }
+        .fileImporter(isPresented: $importingFile, allowedContentTypes: [.json, .plainText], allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                problem = muse.importPairingFile(at: url)
+                if problem == nil { pairingJSON = "" }
+            case .failure:
+                problem = String(localized: "Could not read the selected file")
+            }
+        }
     }
 
     @ViewBuilder private var editor: some View {
-        Text("The easiest way is to make the link details with Scripts/muse-pair.sh on a Mac and put them on this iPhone with Scripts/device.sh muse-stage. Pasting the JSON here works too.")
+        Text("Import muse-pairing.json from Files, paste its JSON below, or send it from a Mac with Scripts/device.sh muse-stage.")
             .font(.footnote)
+        Button { importingFile = true } label: { ActionRow("Choose muse-pairing.json…") }
         TextEditor(text: $pairingJSON).font(Theme.Typography.raw).frame(minHeight: 110)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
         if let problem { Text(problem).font(.caption).foregroundStyle(Theme.caution) }

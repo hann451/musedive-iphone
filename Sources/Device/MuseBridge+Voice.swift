@@ -12,9 +12,22 @@ enum MuseVoiceOutcome: Equatable {
 extension MuseBridge {
     func voiceTurn(pcm16k: [Int16], onHeard: @escaping @MainActor (String) -> Void,
                    onReply: @escaping @MainActor (String) -> Void) async -> MuseVoiceOutcome {
+        await chatTurn(body: MuseVoiceNote.body(nodeId: nodeId, pcm16k: pcm16k),
+                       sendFailure: String(localized: "Cannot send your voice"),
+                       onHeard: onHeard, onReply: onReply)
+    }
+
+    func textTurn(message: String, onReply: @escaping @MainActor (String) -> Void) async -> MuseVoiceOutcome {
+        await chatTurn(body: MuseTextNote.body(nodeId: nodeId, message: message),
+                       sendFailure: String(localized: "Cannot send your message"),
+                       onHeard: { _ in }, onReply: onReply)
+    }
+
+    func chatTurn(body: Data, sendFailure: String = String(localized: "Cannot send your message"),
+                  onHeard: @escaping @MainActor (String) -> Void,
+                  onReply: @escaping @MainActor (String) -> Void) async -> MuseVoiceOutcome {
         guard let session = activeSession, connected else { return .failed(String(localized: "Not connected to Muse")) }
-        return await session.voiceTurn(body: MuseVoiceNote.body(nodeId: nodeId, pcm16k: pcm16k),
-                                       onHeard: onHeard, onReply: onReply)
+        return await session.chatTurn(body: body, sendFailure: sendFailure, onHeard: onHeard, onReply: onReply)
     }
 }
 
@@ -34,6 +47,14 @@ extension ActiveNoiseSession {
     @MainActor
     func voiceTurn(body: Data, onHeard: @escaping @MainActor (String) -> Void,
                    onReply: @escaping @MainActor (String) -> Void) async -> MuseVoiceOutcome {
+        await chatTurn(body: body, sendFailure: String(localized: "Cannot send your voice"),
+                       onHeard: onHeard, onReply: onReply)
+    }
+
+    @MainActor
+    func chatTurn(body: Data, sendFailure: String = String(localized: "Cannot send your voice"),
+                  onHeard: @escaping @MainActor (String) -> Void,
+                  onReply: @escaping @MainActor (String) -> Void) async -> MuseVoiceOutcome {
         guard let ws, let transport else { return .failed(String(localized: "Not connected to Muse")) }
         func headers(accept: String) -> [MuseHeader] {
             [MuseHeader(key: "x-request-id", value: "advpilot-\(UUID().uuidString.lowercased())"),
@@ -106,7 +127,7 @@ extension ActiveNoiseSession {
             note = try transport.encryptHttpRequest(method: "POST", path: "/chat/stream", body: body,
                                                     headers: headers(accept: "application/json"))
         } catch {
-            return .failed(String(localized: "Cannot send your voice"))
+            return .failed(sendFailure)
         }
         let (status, ackBody): (Int32, Data) = await withCheckedContinuation { cont in
             httpWaiters[note.streamId] = cont

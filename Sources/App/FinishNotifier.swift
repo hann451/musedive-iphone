@@ -80,6 +80,19 @@ final class FinishNotifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    func postIfAllowed(ok: Bool, reply: String?) {
+        Task {
+            await self.postIfAllowedNow(ok: ok, reply: reply)
+        }
+    }
+
+    func postIfAllowedNow(ok: Bool, reply: String?) async {
+        let settings = await self.settings()
+        guard settings.permission == .allowed else { return }
+        self.post(ok: ok, sound: true, settings: settings, reply: reply)
+        await posting?.value
+    }
+
     func trace(ok: Bool, via: String, sound: Bool, settings: Settings) {
         IntentTrace.note("cue finish ok=\(ok ? 1 : 0) via=\(via) sound=\(sound ? 1 : 0) auth=\(settings.permission.rawValue) alert=\(settings.alert ? 1 : 0)")
     }
